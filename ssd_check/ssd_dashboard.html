@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SSD Health</title>
+<style>
+  :root{--teal:#0C8599;--teal2:#66D9E8;--bg:#0A1C21;--card:#10303A;--line:#2B5560;--txt:#F1F7F8;--sub:#9FBEC4;--ok:#38D9A9;--warn:#FFA94D;--bad:#FF6B6B}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--txt);font-family:-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif}
+  .wrap{max-width:1080px;margin:0 auto;padding:28px 20px 60px}
+  .top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+  h1{margin:0 0 4px;font-size:28px} .meta{color:var(--sub);font-size:14px}
+  .lang{display:flex;border:1px solid var(--line);border-radius:999px;overflow:hidden}
+  .lang button{background:transparent;color:var(--sub);border:0;padding:8px 14px;font-size:13px;cursor:pointer}
+  .lang button.on{background:var(--teal);color:#fff}
+  .tabs{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0}
+  .tabs button{background:var(--card);color:var(--txt);border:1px solid var(--line);border-radius:999px;padding:9px 16px;font-size:14px;cursor:pointer}
+  .tabs button.on{background:var(--teal);border-color:var(--teal)}
+  .hero{display:flex;gap:20px;align-items:center;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:22px;margin:18px 0}
+  .ring{width:150px;height:150px;flex:none}
+  .hero h2{margin:0;font-size:24px} .hero p{margin:6px 0 0;color:var(--sub);font-size:14px;line-height:1.6}
+  .badge{display:inline-block;padding:4px 12px;border-radius:999px;font-weight:700;font-size:14px;margin-bottom:8px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px}
+  .k{font-size:13px;color:var(--sub)} .v{font-size:28px;font-weight:800;margin-top:6px} .s{font-size:12px;color:var(--sub);margin-top:4px;line-height:1.5}
+  h3{font-size:18px;margin:30px 0 12px}
+  table{width:100%;border-collapse:collapse;font-size:13px} td,th{padding:8px;border-bottom:1px solid var(--line);text-align:left} th{color:var(--sub);font-weight:500}
+  .note{font-size:13px;color:var(--sub);line-height:1.8}
+  code{background:#0d262d;padding:2px 6px;border-radius:6px;color:var(--teal2)}
+  label{font-size:13px;color:var(--sub)} input[type=date]{background:#0d262d;color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:6px 8px;font-size:14px}
+  .empty{padding:40px;text-align:center;color:var(--sub)}
+  svg text{fill:var(--sub);font-size:11px}
+  .linkbtn{background:none;border:0;color:var(--teal2);cursor:pointer;font-size:12px;text-decoration:underline}
+</style>
+<script src="data/list.js"></script>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div><h1 id="title"></h1><div class="meta" id="meta"></div></div>
+    <div class="lang"><button data-l="ko">한국어</button><button data-l="en">English</button></div>
+  </div>
+  <div class="tabs" id="tabs"></div>
+  <div id="app"></div>
+</div>
+<script>
+const $=s=>document.querySelector(s);
+function store(k,v){ try{ if(v===undefined) return localStorage.getItem(k); if(v===null) localStorage.removeItem(k); else localStorage.setItem(k,v);}catch(e){return null} }
+let LANG = store('ssd_lang') || ((navigator.language||'ko').startsWith('ko')?'ko':'en');
+const T={
+ ko:{title:'SSD 자체 기록',checked:'확인',loading:'불러오는 중…',noData:'아직 데이터가 없어요. <b>ssd_check.command</b>를 더블클릭해 주세요.',
+  ok:'건강해요',warn:'주의해서 지켜보세요',bad:'점검이 필요해요',lifeLeft:'남은 수명',selftest:'SMART 자가진단',pass:'통과',fail:'실패',warning:'경고',yes:'있음',no:'없음',mediaErr:'매체 오류',cnt:'건',fw:'펌웨어',
+  hintHist:'앞으로 이 앱을 가끔 실행하면 기록이 쌓여 하루 사용량과 남은 수명 예상이 나와요.',
+  rate:(n,d,h,g)=>`기록 ${n}회 · 최근 ${d}일 동안 하루 평균 <b>${h}시간</b> 켜짐, <b>${g} GB</b> 씀`, rateLife:y=>` · 이 속도면 수명 한계까지 약 <b>${y}</b>`, years:y=>y>99?'99년 이상':y+'년',
+  poh:'평생 전원 켜진 시간',hours:'시간',daysOf:d=>`약 ${d}일 분량`,since:(y,h)=>`처음 쓴 날부터 ${y}년 · 하루 평균 ${h}시간`,
+  cycles:'전원 켠 횟수',times:'회',perOn:h=>`한 번 켜면 평균 ${h}시간`,
+  wr:'누적 쓰기',capX:x=>`용량의 ${x}배를 썼어요`,lifeTB:v=>`수명 사용률로 추정한 한계 약 ${v}`,
+  rd:'누적 읽기',rdNote:'읽기는 수명에 거의 영향이 없어요',
+  used:'수명 사용률',usedNote:'제조사가 정한 쓰기 수명 중 쓴 비율(100%를 넘어도 바로 고장은 아님)',
+  spare:'예비 공간',spareNote:v=>`고장 난 칸을 대신할 여유 공간 · 기준 ${v} 아래로 내려가면 위험`,
+  temp:'현재 온도',tempNote:'보통 30~60°C면 정상',unsafe:'비정상 종료',unsafeNote:'전원이 갑자기 꺼진 횟수(정전·강제 종료)',
+  firstUse:'처음 쓴 날',firstAuto:'macOS를 처음 설정한 날(자동)',firstManual:'직접 입력한 날',firstNone:'자동으로 찾지 못했어요. 직접 입력해 주세요.',reset:'자동 값으로 되돌리기',
+  firstNote:'macOS를 다시 설치하거나 새 맥으로 옮겼다면 그 날짜가 잡혀요. 구입일과 다르면 직접 고치세요.',
+  wrChart:'누적 쓰기 변화',history:'확인 기록',date:'날짜',
+  src:'이 숫자는 어디서 왔나요?',srcText:'SSD는 안에 작은 기록장(SMART)이 있어서, 공장에서 나온 뒤 켜진 시간·쓴 양·남은 수명을 스스로 세고 있어요. 이 앱은 <code>smartmontools</code>로 그 기록을 읽기만 하고 아무것도 바꾸지 않아요. 맥을 포맷하거나 macOS를 다시 깔아도 이 숫자는 그대로예요. 쓰기 1 단위 = 512,000바이트로 계산했어요.',
+  basicOk:'기본 점검 통과',basicOnly:'기본 정보만 확인',basicSmart:'macOS 기본 S.M.A.R.T. 상태',
+  needTool:'<b>평생 사용시간·누적 쓰기·남은 수명</b>은 SSD 안의 기록장(SMART)을 직접 읽어야 해서 무료 도구 <b>smartmontools</b>가 필요해요(관리자 암호 필요).<br><br><b>방법 1</b> · 같은 폴더의 <b>install_smartmontools.command</b> 더블클릭<br><b>방법 2</b> · Homebrew가 있다면 <code>brew install smartmontools</code><br><br>설치한 뒤 <b>ssd_check.command</b>를 다시 더블클릭하세요.',
+  raw:'macOS가 보여 주는 원문',none:'정보 없음'},
+ en:{title:'SSD Health',checked:'Checked',loading:'Loading…',noData:'No data yet. Double-click <b>ssd_check.command</b>.',
+  ok:'Healthy',warn:'Keep an eye on it',bad:'Needs attention',lifeLeft:'life left',selftest:'SMART self-assessment',pass:'passed',fail:'FAILED',warning:'Warnings',yes:'yes',no:'none',mediaErr:'Media errors',cnt:'',fw:'Firmware',
+  hintHist:'Run this app now and then — the history will show daily usage and a remaining-life estimate.',
+  rate:(n,d,h,g)=>`${n} checks · last ${d} days: <b>${h} h/day</b> powered on, <b>${g} GB/day</b> written`, rateLife:y=>` · at this pace, about <b>${y}</b> to the wear limit`, years:y=>y>99?'99+ years':y+' years',
+  poh:'Lifetime power-on time',hours:' h',daysOf:d=>`about ${d} days`,since:(y,h)=>`${y} years since first use · ${h} h/day on average`,
+  cycles:'Power cycles',times:'',perOn:h=>`${h} h per power-on on average`,
+  wr:'Total written',capX:x=>`${x}× the drive's capacity`,lifeTB:v=>`estimated wear limit ≈ ${v}`,
+  rd:'Total read',rdNote:'Reads barely affect lifespan',
+  used:'Percentage used',usedNote:'Share of the rated write endurance used (past 100% does not mean instant failure)',
+  spare:'Available spare',spareNote:v=>`Reserve blocks for worn-out cells · danger below ${v}`,
+  temp:'Temperature',tempNote:'30–60°C is normal',unsafe:'Unsafe shutdowns',unsafeNote:'Times power was cut suddenly (outage, forced off)',
+  firstUse:'First used',firstAuto:'macOS first set up (auto)',firstManual:'Entered by you',firstNone:'Not found automatically — please enter it.',reset:'Back to auto value',
+  firstNote:'If macOS was reinstalled or migrated to a new Mac, that date is used. Edit it if it differs from your purchase date.',
+  wrChart:'Total written over time',history:'Check history',date:'Date',
+  src:'Where do these numbers come from?',srcText:'An SSD keeps its own log (SMART) of power-on time, data written and wear since it left the factory. This app reads that log with <code>smartmontools</code> and changes nothing. Formatting or reinstalling macOS does not reset these numbers. 1 data unit = 512,000 bytes.',
+  basicOk:'Basic check passed',basicOnly:'Basic info only',basicSmart:'macOS S.M.A.R.T. status',
+  needTool:'<b>Lifetime hours, data written and remaining life</b> require reading the SSD\'s SMART log with the free tool <b>smartmontools</b> (admin password needed).<br><br><b>Option 1</b> · double-click <b>install_smartmontools.command</b> in this folder<br><b>Option 2</b> · with Homebrew: <code>brew install smartmontools</code><br><br>Then double-click <b>ssd_check.command</b> again.',
+  raw:'Raw info from macOS',none:'No info'}
+};
+const t=k=>T[LANG][k];
+function dec(b){ if(!b) return ""; const bin=atob(b); const u=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i); return new TextDecoder().decode(u); }
+const TB=u=>u*512000/1e12;
+const n=x=>x==null?'-':Number(x).toLocaleString(LANG==='ko'?'ko-KR':'en-US');
+const fmtTB=v=>v>=1? v.toFixed(2)+' TB' : (v*1000).toFixed(0)+' GB';
+let CUR=null;
+
+function render(id){
+  CUR=id; const R=window.SSD[id]; let J={}; try{ J=JSON.parse(dec(R.smart)); }catch(e){}
+  document.documentElement.lang=LANG; $('#title').textContent=t('title'); document.title=t('title');
+  document.querySelectorAll('.lang button').forEach(b=>b.classList.toggle('on',b.dataset.l===LANG));
+  document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.id===id));
+  $('#meta').textContent=`${R.host} · ${t('checked')} ${R.at}`;
+  const L=J.nvme_smart_health_information_log||{};
+  const B=dec(R.basic||'');
+  let cap=J.user_capacity&&J.user_capacity.bytes? J.user_capacity.bytes/1e9 : (J.nvme_total_capacity? J.nvme_total_capacity/1e9 : null);
+  if(!cap){ const bm=B.match(/(?:Capacity|용량):\s*[\d.,]+\s*[GT]B\s*\(([\d,]+)/); if(bm) cap=+bm[1].replace(/,/g,'')/1e9; }
+  if(!Object.keys(L).length){
+    const g=r=>{const m=B.match(r);return m?m[1].trim():'-'}; const ok=/Verified|확인됨/.test(B);
+    $('#app').innerHTML=`<div class="hero"><div><span class="badge" style="background:${ok?'var(--ok)':'var(--warn)'};color:#0A1C21">${ok?t('basicOk'):t('basicOnly')}</span>
+      <h2>${g(/(?:Model|모델):\s*(.+)/)}${cap?` · ${Math.round(cap)} GB`:''}</h2><p>${t('basicSmart')}: <b>${g(/S\.M\.A\.R\.T\.[^:]*:\s*(.+)/)}</b> · TRIM: ${g(/TRIM[^:]*:\s*(.+)/)}</p></div></div>
+      <div class="card note">${t('needTool')}</div><h3>${t('raw')}</h3><div class="card note" style="white-space:pre-wrap">${B.replace(/</g,'&lt;')||t('none')}</div>`;
+    return;
+  }
+  const poh=L.power_on_hours, cyc=L.power_cycles, used=L.percentage_used??0, spare=L.available_spare, spareTh=L.available_spare_threshold;
+  const wr=TB(L.data_units_written||0), rd=TB(L.data_units_read||0);
+  const temp=(J.temperature&&J.temperature.current)??L.temperature;
+  const passed=J.smart_status? J.smart_status.passed : (L.critical_warning===0);
+  const life=Math.max(0,100-used);
+  let lvl='ok'; if(!passed||L.critical_warning>0||used>=90||(spare!=null&&spareTh!=null&&spare<=spareTh)) lvl='bad'; else if(used>=70||L.media_errors>0) lvl='warn';
+  const col={ok:'var(--ok)',warn:'var(--warn)',bad:'var(--bad)'}[lvl];
+  // 처음 쓴 날: 직접 입력 > macOS 첫 설정일 > 홈 폴더 생성일
+  const key='ssd_first_'+id; const manual=store(key); const auto=R.setup||R.homeb||'';
+  const first=manual||auto; let sinceTxt='';
+  if(first){ const days=(new Date(R.at.slice(0,10))-new Date(first))/864e5; if(days>1) sinceTxt=t('since')((days/365).toFixed(1),(poh/days).toFixed(1)); }
+  const lifeTB = used>0? wr/(used/100) : null;
+  const H=dec(R.history).trim().split('\n').filter(Boolean).map(l=>{const p=l.split('|');return {d:p[0].slice(0,10),poh:+p[1],w:TB(+p[2]),r:TB(+p[3]),u:+p[4],c:+p[5]}}).filter(x=>x.poh);
+  let rate='';
+  if(H.length>=2){ const a=H[0], b=H[H.length-1]; const days=(new Date(b.d)-new Date(a.d))/864e5; if(days>=1){ const wPD=(b.w-a.w)/days, hPD=(b.poh-a.poh)/days; rate=t('rate')(H.length,Math.round(days),hPD.toFixed(1),(wPD*1000).toFixed(1)); if(lifeTB&&wPD>0){ const y=Math.round((lifeTB-b.w)/wPD/365); rate+=t('rateLife')(t('years')(y)); } } }
+  const ring=`<svg class="ring" viewBox="0 0 120 120"><circle cx="60" cy="60" r="50" stroke="#0d262d" stroke-width="12" fill="none"/><circle cx="60" cy="60" r="50" stroke="${col}" stroke-width="12" fill="none" stroke-linecap="round" stroke-dasharray="${life/100*314} 314" transform="rotate(-90 60 60)"/><text x="60" y="58" text-anchor="middle" style="fill:var(--txt);font-size:26px;font-weight:800">${life}%</text><text x="60" y="78" text-anchor="middle">${t('lifeLeft')}</text></svg>`;
+  let h=`<div class="hero">${ring}<div><span class="badge" style="background:${col};color:#0A1C21">${t(lvl)}</span><h2>${J.model_name||'SSD'}${cap?` · ${cap>=1000?(cap/1000).toFixed(1)+' TB':Math.round(cap)+' GB'}`:''}</h2>
+   <p>${t('selftest')} ${passed?`<b style="color:var(--ok)">${t('pass')}</b>`:`<b style="color:var(--bad)">${t('fail')}</b>`} · ${t('warning')} ${L.critical_warning?`<b style="color:var(--bad)">${t('yes')}</b>`:t('no')} · ${t('mediaErr')} ${n(L.media_errors)}${t('cnt')} · ${t('fw')} ${J.firmware_version||'-'}</p>
+   <p>${rate||t('hintHist')}</p></div></div>`;
+  h+=`<div class="grid">
+   <div class="card"><div class="k">${t('poh')}</div><div class="v">${n(poh)}${t('hours')}</div><div class="s">${t('daysOf')((poh/24).toFixed(0))}${sinceTxt?' · '+sinceTxt:''}</div></div>
+   <div class="card"><div class="k">${t('cycles')}</div><div class="v">${n(cyc)}${t('times')}</div><div class="s">${t('perOn')(cyc?(poh/cyc).toFixed(1):'-')}</div></div>
+   <div class="card"><div class="k">${t('wr')}</div><div class="v">${fmtTB(wr)}</div><div class="s">${[cap?t('capX')((wr*1000/cap).toFixed(0)):'',lifeTB?t('lifeTB')(fmtTB(lifeTB)):''].filter(Boolean).join(' · ')}</div></div>
+   <div class="card"><div class="k">${t('rd')}</div><div class="v">${fmtTB(rd)}</div><div class="s">${t('rdNote')}</div></div>
+   <div class="card"><div class="k">${t('used')}</div><div class="v">${used}%</div><div class="s">${t('usedNote')}</div></div>
+   <div class="card"><div class="k">${t('spare')}</div><div class="v">${spare!=null?spare+'%':'-'}</div><div class="s">${t('spareNote')(spareTh!=null?spareTh+'%':'-')}</div></div>
+   <div class="card"><div class="k">${t('temp')}</div><div class="v">${temp!=null?temp+'°C':'-'}</div><div class="s">${t('tempNote')}</div></div>
+   <div class="card"><div class="k">${t('unsafe')}</div><div class="v">${n(L.unsafe_shutdowns)}${t('times')}</div><div class="s">${t('unsafeNote')}</div></div>
+  </div>
+  <div class="card" style="margin-top:12px"><label>${t('firstUse')}: <input type="date" id="first" value="${first}"></label>
+   <span class="s" style="margin-left:8px">${manual?t('firstManual'):auto?t('firstAuto'):t('firstNone')}</span>
+   ${manual&&auto?`<button class="linkbtn" id="reset">${t('reset')}</button>`:''}<div class="s">${t('firstNote')}</div></div>`;
+  if(H.length>=2){
+    const W=1000,Ht=200,p=30; const xs=H.map((_,i)=>p+i*(W-2*p)/(H.length-1)); const mx=Math.max(...H.map(x=>x.w)),mn=Math.min(...H.map(x=>x.w));
+    const ys=H.map(x=>Ht-p-(mx>mn?(x.w-mn)/(mx-mn):0.5)*(Ht-2*p));
+    h+=`<h3>${t('wrChart')}</h3><div class="card"><svg viewBox="0 0 ${W} ${Ht}" width="100%"><polyline points="${xs.map((x,i)=>x+','+ys[i]).join(' ')}" fill="none" stroke="var(--teal)" stroke-width="3"/>${xs.map((x,i)=>`<circle cx="${x}" cy="${ys[i]}" r="4" fill="var(--teal2)"/>`).join('')}<text x="${p}" y="${Ht-6}">${H[0].d}</text><text x="${W-p}" y="${Ht-6}" text-anchor="end">${H[H.length-1].d}</text><text x="${p}" y="16">${fmtTB(mx)}</text></svg></div>`;
+  }
+  if(H.length) h+=`<h3>${t('history')}</h3><div class="card"><table><tr><th>${t('date')}</th><th>${t('poh')}</th><th>${t('wr')}</th><th>${t('used')}</th><th>${t('cycles')}</th></tr>`+H.slice().reverse().slice(0,20).map(x=>`<tr><td>${x.d}</td><td>${n(x.poh)}${t('hours')}</td><td>${fmtTB(x.w)}</td><td>${x.u}%</td><td>${n(x.c)}</td></tr>`).join('')+`</table></div>`;
+  h+=`<h3>${t('src')}</h3><div class="card note">${t('srcText')}</div>`;
+  $('#app').innerHTML=h;
+  const fi=$('#first'); if(fi) fi.onchange=()=>{ store(key,fi.value||null); render(id); };
+  const rs=$('#reset'); if(rs) rs.onclick=()=>{ store(key,null); render(id); };
+}
+document.querySelectorAll('.lang button').forEach(b=>b.onclick=()=>{ LANG=b.dataset.l; store('ssd_lang',LANG); if(CUR) render(CUR); else boot(); });
+function boot(){
+  $('#title').textContent=t('title'); document.querySelectorAll('.lang button').forEach(b=>b.classList.toggle('on',b.dataset.l===LANG));
+  const list=window.SSD_LIST||[];
+  if(!list.length){ $('#app').innerHTML=`<div class="empty">${t('noData')}</div>`; return; }
+  $('#meta').textContent=t('loading');
+  let k=0; for(const id of list){ const s=document.createElement('script'); s.src='data/'+id+'/data.js'; s.onload=s.onerror=()=>{ if(++k===list.length) ready(list); }; document.head.appendChild(s); }
+}
+function ready(list){ const ids=list.filter(id=>window.SSD&&window.SSD[id]);
+  $('#tabs').innerHTML=ids.length>1? ids.map(id=>`<button data-id="${id}">${window.SSD[id].host}</button>`).join(''):'';
+  document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>render(b.dataset.id)); if(ids.length) render(ids[0]); }
+boot();
+</script>
+</body>
+</html>

@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mac Usage</title>
+<style>
+  :root{--teal:#0C8599;--teal2:#66D9E8;--bg:#0A1C21;--card:#10303A;--line:#2B5560;--txt:#F1F7F8;--sub:#9FBEC4;--warn:#F59F00}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--txt);font-family:-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif}
+  .wrap{max-width:1120px;margin:0 auto;padding:28px 20px 60px}
+  h1{margin:0 0 4px;font-size:28px}
+  .meta{color:var(--sub);font-size:14px;margin-bottom:18px}
+  .tabs{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 22px}
+  .tabs button{background:var(--card);color:var(--txt);border:1px solid var(--line);border-radius:999px;padding:9px 16px;font-size:14px;cursor:pointer}
+  .tabs button.on{background:var(--teal);border-color:var(--teal)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px}
+  .k{font-size:13px;color:var(--sub)} .v{font-size:28px;font-weight:800;margin-top:6px} .s{font-size:12px;color:var(--sub);margin-top:4px}
+  h2{font-size:18px;margin:30px 0 12px}
+  .bars{display:flex;align-items:flex-end;gap:6px;height:220px;padding:10px 4px 0;border-bottom:1px solid var(--line);overflow-x:auto}
+  .bar{flex:1 0 26px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%}
+  .bar i{display:block;width:100%;background:var(--teal);border-radius:6px 6px 0 0;min-height:2px}
+  .bar b{font-size:11px;color:var(--teal2);font-weight:600;margin-bottom:4px}
+  .bar span{font-size:11px;color:var(--sub);margin-top:6px;white-space:nowrap}
+  .tl{display:grid;grid-template-columns:86px 1fr 64px;gap:8px;align-items:center;margin:4px 0;font-size:12px;color:var(--sub)}
+  .strip{position:relative;height:16px;background:#0d262d;border-radius:4px;overflow:hidden}
+  .strip i{position:absolute;top:0;bottom:0;background:var(--teal)}
+  .strip i.aw{background:#173f48} .strip i.sc{background:#2b6f7c}
+  .axis{display:grid;grid-template-columns:86px 1fr 64px;gap:8px;font-size:11px;color:var(--sub)}
+  .axis div:nth-child(2){display:flex;justify-content:space-between}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  td,th{padding:8px;border-bottom:1px solid var(--line);text-align:left} th{color:var(--sub);font-weight:500}
+  .note{font-size:13px;color:var(--sub);line-height:1.7}
+  .pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;background:#16404b;color:var(--teal2);margin-left:6px}
+  .legend{display:flex;gap:16px;font-size:12px;color:var(--sub);margin-bottom:8px}
+  .legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-2px}
+  .top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+  .lang{display:flex;border:1px solid var(--line);border-radius:999px;overflow:hidden}
+  .lang button{background:transparent;color:var(--sub);border:0;padding:8px 14px;font-size:13px;cursor:pointer}
+  .lang button.on{background:var(--teal);color:#fff}
+  code{background:#0d262d;padding:2px 6px;border-radius:6px;color:var(--teal2)}
+  .empty{padding:40px;text-align:center;color:var(--sub)}
+</style>
+<script src="data/list.js"></script>
+</head>
+<body>
+<div class="wrap">
+  <div class="top"><div><h1 id="title"></h1><div class="meta" id="meta"></div></div>
+  <div class="lang"><button data-l="ko">한국어</button><button data-l="en">English</button></div></div>
+  <div class="tabs" id="tabs"></div>
+  <div id="app"></div>
+</div>
+<script>
+const $=s=>document.querySelector(s);
+function dec(b){ if(!b) return ""; try{ const bin=atob(b); const u=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i); return new TextDecoder().decode(u);}catch(e){return ""} }
+function pad(n){return String(n).padStart(2,'0')}
+function dkey(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
+function store(k,v){ try{ if(v===undefined) return localStorage.getItem(k); localStorage.setItem(k,v);}catch(e){return null} }
+let LANG = store('mu_lang') || ((navigator.language||'ko').startsWith('ko')?'ko':'en');
+const T={
+ ko:{title:'맥 사용시간 대시보드',collected:'수집',loading:'불러오는 중…',noData:'아직 수집된 데이터가 없어요. <b>collect_mac_usage.command</b>를 더블클릭해 주세요.',
+  real:'실제 사용',screen:'화면 켜짐',awake:'켜져 있음',today:'오늘',avg7:'최근 7일 하루 평균',basis:(u,n)=>`${u} 기준 · 기록 있는 ${n}일`,
+  span:'기록이 남은 기간',days:n=>`${n}일`,total:'합계',todayScreen:'오늘 화면 켜짐',away:'자리 비움 포함',uptime:'이번 부팅 후 경과',uptimeNote:'마지막 재시동부터 지금까지',
+  ssd:'SSD 누적 전원 시간',life:'평생',ssdSub:(c,w,u)=>`전원 켜짐 ${c}회 · 쓰기 ${w} · 수명 사용 ${u}`,ssdNone:'smartmontools 설치 시 표시 (ssd_check 앱 참고)',hrs:'시간',
+  bat:'배터리 충전 사이클',times:'회',batMax:p=>`최대 용량 ${p}% (설계 대비)`,
+  daily:u=>`하루 ${u} 시간`,recent:n=>`최근 ${n}일`,timeline:'시간대별 사용',axis:['0시','6시','12시','18시','24시'],
+  reboots:'최근 재시동·종료',kind:'종류',when:'시각',reboot:'재시동',shutdown:'종료',
+  src:'이 숫자는 어디서 왔나요?',
+  srcText:"<b>화면 켜짐</b>: macOS 전원 기록(<code>pmset -g log</code>)의 '디스플레이 켜짐/꺼짐'을 이은 시간이에요. 자리를 비워도 화면이 꺼지기 전까지는 포함돼요. macOS가 보통 최근 1~2주만 남겨서, 그 이전은 비어 있어요.<br><b>실제 사용</b>: '상시 기록기'(install_activity_logger.command)를 설치하면 1분마다 마지막 키보드·마우스 입력 후 경과 시간만 남겨, 5분 안에 입력이 있었던 분만 사용으로 셉니다. 설치한 뒤부터 쌓여요.<br><b>켜져 있음</b>: 잠자기에서 깨어 있던 시간이에요. 잠자기를 하지 않는 맥은 부팅부터 지금까지로 봐요.<br><b>SSD 누적 전원 시간</b>: SSD가 스스로 세는 평생 전원 시간이에요. smartmontools가 있어야 보여요.<br>",
+  batNote:'<b>배터리 사이클</b>: 배터리를 100% 분량만큼 쓴 횟수예요.<br>',device:'기기',wd:['일','월','화','수','목','금','토'],
+  hm:(h,m)=>h?(h+'시간'+(m?' '+m+'분':'')):m+'분'},
+ en:{title:'Mac Usage Dashboard',collected:'Collected',loading:'Loading…',noData:'No data yet. Double-click <b>collect_mac_usage.command</b>.',
+  real:'active use',screen:'screen on',awake:'powered on',today:'Today',avg7:'7-day daily average',basis:(u,n)=>`${u} · ${n} days with records`,
+  span:'Days on record',days:n=>`${n} days`,total:'total',todayScreen:'Screen on today',away:'includes time away',uptime:'Since last restart',uptimeNote:'from the last reboot until now',
+  ssd:'SSD lifetime power-on',life:'lifetime',ssdSub:(c,w,u)=>`${c} power cycles · ${w} written · ${u} used`,ssdNone:'Shown when smartmontools is installed (see ssd_check)',hrs:' h',
+  bat:'Battery cycles',times:'',batMax:p=>`max capacity ${p}% of design`,
+  daily:u=>`Daily ${u}`,recent:n=>`last ${n} days`,timeline:'Usage by time of day',axis:['0:00','6:00','12:00','18:00','24:00'],
+  reboots:'Recent restarts & shutdowns',kind:'Type',when:'Time',reboot:'Restart',shutdown:'Shutdown',
+  src:'Where do these numbers come from?',
+  srcText:"<b>Screen on</b>: display on/off events in the macOS power log (<code>pmset -g log</code>). Time away counts until the display sleeps. macOS usually keeps only the last 1–2 weeks.<br><b>Active use</b>: with the optional logger (install_activity_logger.command) the Mac records, once a minute, how long since the last keyboard/mouse input; only minutes with input in the last 5 minutes count. History starts when you install it.<br><b>Powered on</b>: time awake from sleep. For Macs that never sleep, from boot until now.<br><b>SSD lifetime power-on</b>: the SSD's own lifetime counter; requires smartmontools.<br>",
+  batNote:'<b>Battery cycles</b>: how many times a full 100% of charge was used.<br>',device:'Device',wd:['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],
+  hm:(h,m)=>h?(h+'h'+(m?' '+m+'m':'')):m+'m'}
+};
+const tt=k=>T[LANG][k];
+function hm(min){min=Math.round(min); const h=Math.floor(min/60), m=min%60; return tt('hm')(h,m)}
+let CUR=null;
+
+function parsePmset(txt){
+  const ev=[];
+  for(const line of txt.split('\n')){
+    const m=line.match(/^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2}) ([+-]\d{2})(\d{2}) (\S+)\s+(.*)$/);
+    if(!m) continue;
+    const t=new Date(`${m[1]}T${m[2]}${m[3]}:${m[4]}`).getTime();
+    const cat=m[5], msg=m[6]; let type=null;
+    let dur=null;
+    if(/Display is turned on/i.test(msg)) type='ON'; else if(/Display is turned off/i.test(msg)) type='OFF';
+    else if(/Released UserIsActive/.test(msg)){ const d=msg.match(/(\d{2}):(\d{2}):(\d{2})/); if(d){ type='ACT'; dur=(+d[1]*3600+ +d[2]*60+ +d[3])*1000; } }
+    else if(cat==='Sleep') type='SLEEP';
+    else if(cat==='Wake') type='WAKE';
+    else if(cat==='Start') type='START';
+    else if(cat==='Shutdown'||cat==='ShutdownCause') type='SHUTDOWN';
+    if(type) ev.push({t,type,dur});
+  }
+  return ev.sort((a,b)=>a.t-b.t);
+}
+// 이벤트 → 구간 (화면 켜짐 / 깨어 있음)
+function intervals(ev,endT){
+  const scr=[], awk=[]; let sOn=null, aOn=null;
+  for(const e of ev){
+    if(e.type==='ON'){ if(sOn===null) sOn=e.t; if(aOn===null) aOn=e.t; }
+    if(e.type==='WAKE'||e.type==='START'){ if(aOn===null) aOn=e.t; }
+    if(e.type==='OFF'||e.type==='SLEEP'||e.type==='SHUTDOWN'){ if(sOn!==null){scr.push([sOn,e.t]); sOn=null;} }
+    if(e.type==='SLEEP'||e.type==='SHUTDOWN'){ if(aOn!==null){awk.push([aOn,e.t]); aOn=null;} }
+  }
+  if(sOn!==null) scr.push([sOn,endT]); if(aOn!==null) awk.push([aOn,endT]);
+  const clean=a=>a.filter(([s,e])=>e>s && e-s<36*3600e3);
+  const act=merge(ev.filter(e=>e.type==='ACT'&&e.dur>0&&e.dur<12*3600e3).map(e=>[e.t-e.dur,e.t]));
+  // 잠자기 기록이 없는 맥(늘 켜 둔 아이맥)은 깨어 있음 = 부팅~종료
+  if(!ev.some(e=>e.type==='SLEEP'||e.type==='WAKE')){ awk.length=0; let st=null; for(const e of ev){ if(e.type==='START'){ if(st!==null) awk.push([st,e.t]); st=e.t; } if(e.type==='SHUTDOWN'&&st!==null){ awk.push([st,e.t]); st=null; } } if(st!==null) awk.push([st,endT]); if(!awk.length&&ev.length) awk.push([ev[0].t,endT]); }
+  return {scr:merge(clean(scr)), awk:merge(clean(awk)), act};
+}
+function parseActivity(txt){ // "epoch idleSec" 1분 간격
+  const act=[];
+  for(const l of txt.split('\n')){ const [t,idle]=l.trim().split(/\s+/).map(Number); if(t&&!isNaN(idle)&&idle<300) act.push([t*1000-60e3,t*1000]); }
+  return act;
+}
+function merge(a){ a=a.slice().sort((x,y)=>x[0]-y[0]); const o=[]; for(const [s,e] of a){ if(o.length&&s<=o[o.length-1][1]) o[o.length-1][1]=Math.max(o[o.length-1][1],e); else o.push([s,e]); } return o; }
+function perDay(iv){ const m={};
+  for(let [s,e] of iv){ while(s<e){ const d=new Date(s); const nx=new Date(d.getFullYear(),d.getMonth(),d.getDate()+1).getTime(); const end=Math.min(e,nx); const k=dkey(d); (m[k]=m[k]||[]).push([s,end]); s=end; } }
+  return m; }
+const sumMin=a=>(a||[]).reduce((x,[s,e])=>x+(e-s)/60e3,0);
+
+function parseSmart(t){ if(!t||/NOT_INSTALLED/.test(t)) return null; const g=r=>{const m=t.match(r);return m?m[1]:null};
+  return {poh:g(/Power On Hours:\s*([\d,]+)/), cyc:g(/Power Cycles:\s*([\d,]+)/), wr:g(/Data Units Written:\s*[\d,]+\s*\[([^\]]+)\]/), rd:g(/Data Units Read:\s*[\d,]+\s*\[([^\]]+)\]/), used:g(/Percentage Used:\s*(\d+%)/), unsafe:g(/Unsafe Shutdowns:\s*([\d,]+)/), model:g(/Model Number:\s*(.+)/)}; }
+function parseBattery(t){ const g=k=>{const m=t.match(new RegExp('"'+k+'" = (\\d+)'));return m?+m[1]:null}; const c=g('CycleCount'); if(c===null||(!c&&!g('DesignCapacity'))) return null; return {cyc:c, design:g('DesignCapacity'), max:g('AppleRawMaxCapacity')||g('NominalChargeCapacity')}; }
+
+function render(id){
+  CUR=id; const R=window.MAC_DATA[id]; const D={}; for(const k in R) D[k]=k==='host'?R[k]:dec(R[k]);
+  document.documentElement.lang=LANG; $('#title').textContent=tt('title'); document.title=tt('title');
+  document.querySelectorAll('.lang button').forEach(b=>b.classList.toggle('on',b.dataset.l===LANG));
+  document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.id===id));
+  const col=D.collected_at.trim(); const colT=new Date(col.replace(' ','T').replace(/ ([+-]\d{2})(\d{2})$/,'$1:$2')).getTime()||Date.now();
+  $('#meta').textContent=`${D.host} · ${tt('collected')} ${col}`;
+  const WD=tt('wd');
+  const ev=parsePmset(D.pmset); const {scr,awk}=intervals(ev,colT);
+  const act=merge(parseActivity(D.activity)); const hasAct=act.length>60;
+  const use = hasAct? act : scr; const useLabel = hasAct? tt('real') : tt('screen');
+  const dS=perDay(scr), dU=perDay(use), dA=perDay(awk);
+  const days=Object.keys({...dU,...dA}).sort();
+  const first=days[0], last=days[days.length-1];
+  const today=dkey(new Date(colT));
+  const last7=[...Array(7)].map((_,i)=>dkey(new Date(colT-i*864e5)));
+  const in7=last7.filter(k=>k>=days[0]); const avg7=last7.reduce((x,k)=>x+sumMin(dU[k]),0)/Math.max(1,in7.length);
+  const total=days.reduce((x,k)=>x+sumMin(dU[k]),0);
+  const bm=D.boottime.match(/sec = (\d+)/); const up=bm? (colT/1000-+bm[1])/60 : null;
+  const sm=parseSmart(D.smart), bt=parseBattery(D.battery);
+  const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
+  let h=`<div class="grid">
+   <div class="card"><div class="k">${tt('today')} · ${useLabel}</div><div class="v">${hm(sumMin(dU[today]))}</div><div class="s">${today}</div></div>
+   <div class="card"><div class="k">${tt('avg7')}</div><div class="v">${hm(avg7)}</div><div class="s">${tt('basis')(useLabel,in7.length)}</div></div>
+   <div class="card"><div class="k">${tt('span')}</div><div class="v">${tt('days')(days.length)}</div><div class="s">${first||'-'} ~ ${last||'-'} · ${tt('total')} ${hm(total)}</div></div>
+   ${hasAct?`<div class="card"><div class="k">${tt('todayScreen')}</div><div class="v">${hm(sumMin(dS[today]))}</div><div class="s">${tt('away')}</div></div>`:''}
+   <div class="card"><div class="k">${tt('uptime')}</div><div class="v">${up!==null?hm(up):'-'}</div><div class="s">${tt('uptimeNote')}</div></div>
+   <div class="card"><div class="k">${tt('ssd')}<span class="pill">${tt('life')}</span></div><div class="v">${sm&&sm.poh? sm.poh+tt('hrs'):'—'}</div><div class="s">${sm? tt('ssdSub')(sm.cyc||'-',sm.wr||'-',sm.used||'-') : tt('ssdNone')}</div></div>
+   ${bt?`<div class="card"><div class="k">${tt('bat')}<span class="pill">${tt('life')}</span></div><div class="v">${bt.cyc}${tt('times')}</div><div class="s">${bt.design&&bt.max? tt('batMax')(Math.round(bt.max/bt.design*100)):''}</div></div>`:''}
+  </div>`;
+  const show=days.slice(-31); const mx=Math.max(60,...show.map(k=>sumMin(dU[k])));
+  h+=`<h2>${tt('daily')(useLabel)} <span class="pill">${tt('recent')(show.length)}</span></h2><div class="bars">`+
+    show.map(k=>{const v=sumMin(dU[k]); const d=new Date(k+'T12:00'); return `<div class="bar"><b>${v>=60?(v/60).toFixed(1)+'h':Math.round(v)+'m'}</b><i style="height:${v/mx*100}%"></i><span>${k.slice(5).replace('-','/')}(${WD[d.getDay()]})</span></div>`}).join('')+`</div>`;
+  const tl=days.slice(-14).reverse();
+  h+=`<h2>${tt('timeline')} <span class="pill">${tt('recent')(tl.length)}</span></h2>
+   <div class="legend"><span><i style="background:var(--teal)"></i>${cap(useLabel)}</span>${hasAct?`<span><i style="background:#2b6f7c"></i>${cap(tt('screen'))}</span>`:''}<span><i style="background:#173f48"></i>${cap(tt('awake'))}</span></div>`;
+  for(const k of tl){ const d0=new Date(k+'T00:00').getTime(); const seg=(a,c)=>(a||[]).map(([s,e])=>`<i class="${c}" style="left:${(s-d0)/864e5*100}%;width:${Math.max(.15,(e-s)/864e5*100)}%"></i>`).join('');
+    const d=new Date(k+'T12:00'); h+=`<div class="tl"><div>${k.slice(5).replace('-','/')} (${WD[d.getDay()]})</div><div class="strip">${seg(dA[k],'aw')}${hasAct?seg(dS[k],'sc'):''}${seg(dU[k],'')}</div><div>${hm(sumMin(dU[k]))}</div></div>`; }
+  h+=`<div class="axis"><div></div><div>${tt('axis').map(a=>`<span>${a}</span>`).join('')}</div><div></div></div>`;
+  const lr=D.last.split('\n').filter(l=>/^(reboot|shutdown)/.test(l)).slice(0,12);
+  if(lr.length) h+=`<h2>${tt('reboots')}</h2><div class="card"><table><tr><th>${tt('kind')}</th><th>${tt('when')}</th></tr>`+lr.map(l=>{const p=l.split(/\s{2,}/); return `<tr><td>${/^reboot/.test(l)?tt('reboot'):tt('shutdown')}</td><td>${(p.slice(-1)[0]||'').trim()}</td></tr>`}).join('')+`</table></div>`;
+  h+=`<h2>${tt('src')}</h2><div class="card note">${tt('srcText')}${bt?tt('batNote'):''}${D.device?'<b>'+tt('device')+'</b>: '+D.device.replace(/\n/g,' · '):''}</div>`;
+  $('#app').innerHTML=h;
+}
+document.querySelectorAll('.lang button').forEach(b=>b.onclick=()=>{ LANG=b.dataset.l; store('mu_lang',LANG); if(CUR) render(CUR); else boot(); });
+function boot(){
+  $('#title').textContent=tt('title'); document.querySelectorAll('.lang button').forEach(b=>b.classList.toggle('on',b.dataset.l===LANG));
+  const list=window.MAC_LIST||[];
+  if(!list.length){ $('#meta').textContent=''; $('#app').innerHTML=`<div class="empty">${tt('noData')}</div>`; return; }
+  $('#meta').textContent=tt('loading');
+  let loaded=0;
+  for(const id of list){ const s=document.createElement('script'); s.src='data/'+id+'/data.js'; s.onload=s.onerror=()=>{ if(++loaded===list.length) ready(list); }; document.head.appendChild(s); }
+}
+function ready(list){
+  const ids=list.filter(id=>window.MAC_DATA&&window.MAC_DATA[id]);
+  $('#tabs').innerHTML=ids.length>1? ids.map(id=>`<button data-id="${id}">${window.MAC_DATA[id].host}</button>`).join(''):'';
+  document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>render(b.dataset.id));
+  if(ids.length) render(ids[0]);
+}
+boot();
+</script>
+</body>
+</html>
