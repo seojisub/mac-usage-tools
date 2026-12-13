@@ -26,7 +26,7 @@ date "+%Y-%m-%d %H:%M:%S %z" > "$OUT/collected_at.txt"
 # 5) 배터리 (맥북만)
 ioreg -rn AppleSmartBattery 2>/dev/null | grep -E '"(CycleCount|DesignCapacity|AppleRawMaxCapacity|NominalChargeCapacity|DesignCycleCount9C)" =' > "$OUT/battery.txt"
 # 6) SSD 누적 사용시간 (smartmontools가 설치돼 있을 때만)
-SC=$(command -v smartctl || ls /opt/homebrew/bin/smartctl /usr/local/bin/smartctl 2>/dev/null | head -1)
+SC=$(command -v smartctl || ls /opt/homebrew/bin/smartctl /opt/homebrew/sbin/smartctl /usr/local/bin/smartctl /usr/local/sbin/smartctl 2>/dev/null | head -1)
 if [ -n "$SC" ]; then "$SC" -a disk0 > "$OUT/smart.txt" 2>&1; else echo "NOT_INSTALLED" > "$OUT/smart.txt"; fi
 diskutil info disk0 2>/dev/null | grep -E "SMART|Device / Media Name|Disk Size|디스크 크기" > "$OUT/disk.txt"
 # 7) 상시 기록기(설치한 경우)의 활동 로그
